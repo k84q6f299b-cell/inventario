@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function sonoIo() {
+      return request.auth != null && request.auth.uid == 'INCOLLA_QUI_IL_TUO_UID';
+    }
+    // Prodotti: si leggono, si aggiungono e si modificano. "Elimina" li nasconde, così lo storico resta.
+    match /prodotti/{id} {
+      allow read, create, update: if sonoIo();
+    }
+    // Movimenti: si possono solo aggiungere, mai modificare o cancellare.
+    match /movimenti/{id} {
+      allow read, create: if sonoIo();
+    }
+  }
+}
