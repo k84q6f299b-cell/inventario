@@ -71,35 +71,53 @@ function invia(promessa, idMovimento) {
     suErrore(e, 'scrittura');
   });
 }
-export function aggiungi(p, idMovimento, ora) {
+// Il giro di inventario sta in un documento a parte, tra i prodotti ma segnato come eliminato:
+// così arriva insieme a loro e non servono altre regole.
+export const GIRO = '_giro';
+export function salvaGiro(giro) {
   const b = writeBatch(db);
-  b.set(doc(PRODOTTI, p.id), { nome: p.nome, codice: p.codice, prezzo: p.prezzo, quantita: p.quantita, eliminato: false });
+  b.set(doc(PRODOTTI, GIRO), { nome: '', quantita: 0, eliminato: true, ...giro });
+  invia(b.commit());
+}
+
+export function aggiungi(p, idMovimento, { giro, ora } = {}) {
+  const b = writeBatch(db);
+  b.set(doc(PRODOTTI, p.id), { nome: p.nome, codice: p.codice, prezzo: p.prezzo, quantita: p.quantita, eliminato: false, ...(giro ? { giro } : {}) });
   b.set(...movimento(idMovimento, p, 'conteggio', p.quantita, { contati: p.quantita }, ora));
   invia(b.commit(), idMovimento);
 }
 export const modifica = (id, campi) => invia(updateDoc(doc(PRODOTTI, id), campi));
 export const elimina = id => invia(updateDoc(doc(PRODOTTI, id), { eliminato: true }));
 
-export function registra(idMovimento, p, tipo, pezzi, prezzo, ora) {
+export function registra(idMovimento, p, tipo, pezzi, { prezzo, motivo, ora } = {}) {
   const variazione = tipo === 'carico' ? pezzi : -pezzi;
   const conPrezzo = tipo === 'carico' && prezzo != null;
   const b = writeBatch(db);
   b.update(doc(PRODOTTI, p.id), { quantita: increment(variazione), ...(conPrezzo ? { prezzo } : {}) });
-  b.set(...movimento(idMovimento, p, tipo, variazione, conPrezzo ? { prezzo } : {}, ora));
+  b.set(...movimento(idMovimento, p, tipo, variazione, { ...(conPrezzo ? { prezzo } : {}), ...(motivo ? { motivo } : {}) }, ora));
   invia(b.commit(), idMovimento);
+}
+// Annulla un movimento appena fatto aggiungendo quello contrario.
+// L'id ricavato dal movimento impedisce di annullarlo due volte, anche da due dispositivi.
+export function annulla({ id, p, tipo, variazione, ripristina }) {
+  const b = writeBatch(db);
+  b.update(doc(PRODOTTI, p.id), { quantita: increment(-variazione), ...ripristina });
+  b.set(...movimento('annullo_' + id, p, 'annullo', -variazione, { annullato: tipo, movimento: id }));
+  invia(b.commit(), 'annullo_' + id);
 }
 
 const entro = (ms, promessa) => Promise.race([promessa, new Promise((_, no) => setTimeout(() => no(new Error('tempo')), ms))]);
 // Conteggio. Con la rete confronta prima la quantità vera sul server; se è cambiata lancia "cambiata".
-export async function conta(idMovimento, p, contati, ora) {
+export async function conta(idMovimento, p, contati, giro) {
+  const segno = giro ? { giro } : {};
   if (collegato && navigator.onLine && !prova) {
     try {
       await entro(4000, waitForPendingWrites(db));
       await entro(6000, runTransaction(db, async t => {
         const vera = (await t.get(doc(PRODOTTI, p.id))).data().quantita;
         if (vera !== p.quantita) throw new Error('cambiata');
-        t.update(doc(PRODOTTI, p.id), { quantita: increment(contati - vera) });
-        t.set(...movimento(idMovimento, p, 'conteggio', contati - vera, { contati }, ora));
+        t.update(doc(PRODOTTI, p.id), { quantita: increment(contati - vera), ...segno });
+        t.set(...movimento(idMovimento, p, 'conteggio', contati - vera, { contati }));
       }));
       return;
     } catch (e) {
@@ -108,7 +126,7 @@ export async function conta(idMovimento, p, contati, ora) {
     }
   }
   const b = writeBatch(db);
-  b.update(doc(PRODOTTI, p.id), { quantita: increment(contati - p.quantita) });
-  b.set(...movimento(idMovimento, p, 'conteggio', contati - p.quantita, { contati }, ora));
+  b.update(doc(PRODOTTI, p.id), { quantita: increment(contati - p.quantita), ...segno });
+  b.set(...movimento(idMovimento, p, 'conteggio', contati - p.quantita, { contati }));
   invia(b.commit(), idMovimento);
 }

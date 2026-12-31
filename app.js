@@ -14,6 +14,7 @@ const TRATTI = {
   storico: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2"/>', indietro: '<path d="m15 5-7 7 7 7"/>', piu: '<path d="M12 5v14M5 12h14"/>',
   esporta: '<path d="M12 15V3.5M8 7l4-4 4 4M7 11H5v10h14V11h-2"/>', modifica: '<path d="M4 20h4L19.5 8.5l-4-4L4 16z"/>',
   menu: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.6"/>', chiudi: '<path d="m6 6 12 12M18 6 6 18"/>',
+  annulla: '<path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H8"/>', giro: '<path d="M4 6.5 5.5 8 8 5M4 12.5 5.5 14 8 11M4 18.5 5.5 20 8 17M12 6.5h8M12 12.5h8M12 18.5h8"/>',
   cancella: '<path d="M20.5 6H9l-6 6 6 6h11.5zM12 10l4 4M16 10l-4 4"/>', tastiera: '<path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'
 };
 const ico = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${TRATTI[n]}</svg>`;
@@ -22,6 +23,9 @@ const TIPI = {
   scarico: { nome: 'Scarico', sotto: 'Merce uscita', segno: '−', campo: 'Pezzi usciti' },
   conteggio: { nome: 'Conteggio', sotto: 'Quantità contata', segno: '=', campo: 'Pezzi contati davvero' }
 };
+const MOTIVI = { venduto: 'Venduto', rotto: 'Rotto', interno: 'Uso interno', reso: 'Reso al fornitore' };
+const nomeTipo = m => m.tipo === 'annullo' ? `Annullato ${TIPI[m.annullato]?.nome.toLowerCase() || 'movimento'}` : TIPI[m.tipo]?.nome || 'Movimento';
+const motivoDi = m => MOTIVI[m.motivo] ? ` (${MOTIVI[m.motivo].toLowerCase()})` : '';
 
 /* ================= numeri, prezzi, codici ================= */
 const fmtEuro = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
@@ -56,22 +60,28 @@ let tutti = [], perId = new Map(), attivi = [], stato = { inAttesa: 0, daCache: 
 let pila = [];                       // schermate aperte sopra l'elenco
 let mov = { lista: [], quanti: 30, stop: null, caricato: false };
 let az = null;                       // registrazione in corso
+let ultimo = null;                   // ultima registrazione, per il pulsante Annulla
+let giro = null;                     // giro di inventario: { id, inizio, fine }
 let scan = { fase: 'cerca', giro: 0, flusso: null };
 let bozza = null;                    // scheda prodotto in compilazione
 let scudoFino = 0;                   // ignora i tocchi subito dopo un salvataggio
 const largo = matchMedia('(min-width: 900px)');
 const cima = () => pila.at(-1) || (largo.matches ? { v: 'storico' } : null);
 const perCodice = c => attivi.find(p => p.codice && chiaveCodice(p.codice) === chiaveCodice(c));
+const giroAttivo = () => giro?.inizio && !giro.fine ? giro.codice : null;
+const contato = p => !!p.giro && p.giro === giro?.codice;
 const valore = p => p.quantita * (p.prezzo || 0);
 
 /* ================= avvisi e finestre ================= */
 let tAvviso;
-function avviso(testo, tipo = '', azione) {
+// "Titolo: dettaglio" va su due righe, così l'avviso resta basso.
+function avviso(testo, tipo = '', azione, durata = azione ? 0 : 3200) {
   const a = $('#avviso');
   a.className = 'su ' + tipo;
-  a.innerHTML = `${TRATTI[tipo] ? ico(tipo) : ''}<span>${esc(testo)}</span>${azione ? `<button data-a="${azione[0]}">${azione[1]}</button>` : ''}`;
+  const [titolo, ...resto] = testo.split(': ');
+  a.innerHTML = `${TRATTI[tipo] ? ico(tipo) : ''}<span>${esc(titolo)}${resto.length ? `<small>${esc(resto.join(': '))}</small>` : ''}</span>${azione ? `<button data-a="${azione[0]}">${azione[1]}</button>` : ''}`;
   clearTimeout(tAvviso);
-  if (!azione) tAvviso = setTimeout(() => { a.className = ''; }, 3200);
+  if (durata) tAvviso = setTimeout(() => { a.className = ''; }, durata);
 }
 const finestra = $('#finestra');
 function apri(html, classe = '') {
@@ -123,12 +133,15 @@ function mostraElenco() {
   const tot = attivi.reduce((s, p) => s + valore(p), 0), senza = attivi.filter(p => p.prezzo == null).length;
   $('#totale').textContent = euro(tot).replace('-', '−');
   $('#riassunto').textContent = `${num(attivi.length)} ${attivi.length === 1 ? 'prodotto' : 'prodotti'}` + (senza ? `, ${senza} senza prezzo` : '');
+  const fatti = attivi.filter(contato).length;
+  $('#bannerGiro').innerHTML = giroAttivo() ? `<button class="bannerGiro" data-a="giro">${ico('giro')}<span><b>Giro di inventario</b><small>${fatti} di ${attivi.length} contati</small>${barraGiro(fatti)}</span></button>` : '';
   const testo = $('#cerca').value, l = filtra(testo);
   $('#lista').innerHTML = !pronto ? '<p class="vuoto">Carico i prodotti…</p>'
     : !attivi.length ? `<div class="vuoto">${ico('prodotti')}<h2>Ancora nessun prodotto</h2><p>Scansiona il primo codice a barre, oppure aggiungi il prodotto a mano.</p><button class="primario" data-a="scansiona">${ico('scansiona')}Scansiona</button><button class="secondario" data-a="nuovo">Aggiungi a mano</button></div>`
     : !l.length ? `<div class="vuoto">${ico('cerca')}<h2>Nessun risultato</h2><p>Non trovo "${esc(testo.trim())}".</p><button class="primario" data-a="nuovoDaCerca">Aggiungi come nuovo</button></div>`
     : l.map(p => `<button class="prodotto" data-a="scheda" data-id="${p.id}"><span class="sigla t${tinta(p.nome)}">${sigla(p.nome)}</span><span class="nome">${esc(p.nome)}<small>${p.prezzo == null ? 'Prezzo da inserire' : euro(p.prezzo) + " l'uno"}</small></span><span class="q ${p.quantita > 0 ? '' : 'zero'}">${num(p.quantita)}</span></button>`).join('');
 }
+const barraGiro = fatti => `<i class="avanzamento"><i style="width:${attivi.length ? fatti / attivi.length * 100 : 0}%"></i></i>`;
 $('#cerca').addEventListener('input', mostraElenco);
 
 /* ================= navigazione ================= */
@@ -177,7 +190,7 @@ function mostraMovimenti(prodotto) {
     const n = giorno(m.ora), apribile = !prodotto && perId.get(m.prodotto) && !perId.get(m.prodotto).eliminato, tag = apribile ? 'button' : 'div';
     if (n !== g) { html += `<h3>${n}</h3>`; g = n; }
     const daRivedere = m.tipo === 'conteggio' && m.contati !== m.dopo;
-    html += `<${tag} class="mov" ${apribile ? `data-a="scheda" data-id="${m.prodotto}"` : ''}><span class="segno ${m.tipo}">${ico(m.tipo)}</span><span class="nome">${prodotto ? TIPI[m.tipo].nome : esc(nomeMov(m))}<small>${prodotto ? '' : TIPI[m.tipo].nome + ', '}${orario(m.ora)}</small>${daRivedere ? `<small class="nota">Contati ${num(m.contati)}, ma c'erano movimenti non ancora sincronizzati. Conviene ricontare.</small>` : ''}</span><span class="esito"><b>${conSegno(m.variazione)}</b><small>totale ${num(m.dopo)}</small></span></${tag}>`;
+    html += `<${tag} class="mov" ${apribile ? `data-a="scheda" data-id="${m.prodotto}"` : ''}><span class="segno ${m.tipo}">${ico(m.tipo === 'annullo' ? 'annulla' : TIPI[m.tipo] ? m.tipo : 'storico')}</span><span class="nome">${prodotto ? nomeTipo(m) : esc(nomeMov(m))}<small>${prodotto ? (MOTIVI[m.motivo] ? MOTIVI[m.motivo] + ', ' : '') : nomeTipo(m) + motivoDi(m) + ', '}${orario(m.ora)}</small>${daRivedere ? `<small class="nota">Contati ${num(m.contati)}, ma c'erano movimenti non ancora sincronizzati. Conviene ricontare.</small>` : ''}</span><span class="esito"><b>${conSegno(m.variazione)}</b><small>totale ${num(m.dopo)}</small></span></${tag}>`;
   }
   if (mov.lista.length >= mov.quanti) html += '<button class="secondario altri" data-a="altri">Mostra movimenti precedenti</button>';
   box.innerHTML = html;
@@ -194,7 +207,21 @@ function noteScheda(p) {
   return (p.quantita < 0 ? '<p class="nota riquadro">La quantità è sotto zero: sono stati registrati scarichi da due dispositivi. Fai un conteggio per sistemarla.</p>' : '')
     + (doppio ? `<p class="nota riquadro">Anche "${esc(doppio.nome)}" ha questo codice. Correggine uno.</p>` : '');
 }
+function datiGiro() {
+  if (!giroAttivo()) {
+    const u = giro?.fine ? `<p class="aiuto">Ultimo giro: ${new Date(giro.fine).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}, contati ${giro.contati} prodotti su ${giro.totale}.</p>` : '';
+    return `<div class="corpo piano"><h2>Conta tutto, senza dimenticare nulla</h2><p>L'app tiene il segno dei prodotti ancora da contare. Puoi interrompere e riprendere quando vuoi, anche da un altro dispositivo, e nel frattempo continuare a vendere.</p>
+      <button class="primario" data-a="iniziaGiro" ${attivi.length ? '' : 'disabled'}>Inizia il giro</button>${attivi.length ? '' : '<p>Prima aggiungi almeno un prodotto.</p>'}${u}</div>`;
+  }
+  const da = attivi.filter(p => !contato(p)), fatti = attivi.filter(contato);
+  const riga = (p, ok) => `<button class="prodotto" data-a="azione" data-tipo="conteggio" data-id="${p.id}"><span class="sigla ${ok ? 'fatto' : 't' + tinta(p.nome)}">${ok ? ico('conteggio') : sigla(p.nome)}</span><span class="nome">${esc(p.nome)}<small>${ok ? 'Contato' : p.codice ? esc(p.codice) : 'Senza codice'}</small></span><span class="q ${p.quantita > 0 ? '' : 'zero'}">${num(p.quantita)}</span></button>`;
+  return `<div class="statoGiro"><p><b class="cifra">${fatti.length}</b> di ${attivi.length} contati</p>${barraGiro(fatti.length)}</div>
+    ${da.length ? `<h2>Da contare</h2><div class="righe">${da.map(p => riga(p)).join('')}</div>` : `<div class="vuoto">${ico('conteggio')}<h2>Hai contato tutto</h2><p>Puoi terminare il giro.</p></div>`}
+    ${fatti.length ? `<h2>Già contati</h2><div class="righe">${fatti.map(p => riga(p, true)).join('')}</div>` : ''}
+    <button class="${da.length ? 'secondario' : 'primario'} fineGiro" data-a="finisciGiro">Termina il giro</button>`;
+}
 const PAGINE = {
+  giro: () => `<header class="testa bassa">${testata('', '<button class="stato" data-a="menu"></button>')}<h1>Giro di inventario</h1></header><div class="foglio" id="datiGiro">${datiGiro()}</div>${giroAttivo() ? `<div class="azioni una"><button class="primario giallo" data-a="scansionaGiro">${ico('scansiona')}Scansiona e conta</button></div>` : ''}`,
   storico: () => `<header class="testa bassa"><div class="riga"><button class="stato" data-a="menu"></button></div><h1>Storico</h1></header><div class="foglio"><div id="movimenti"></div></div>`,
   scheda: ({ id }) => { const p = perId.get(id); return `<header class="testa scura">${testata('', `<button class="tondo" data-a="modifica" data-id="${id}" aria-label="Modifica">${ico('modifica')}</button>`)}<div id="datiScheda">${datiScheda(p)}</div></header><div class="foglio"><div id="noteScheda">${noteScheda(p)}</div><h2>Storico</h2><div id="movimenti"></div></div>${bottoniAzione(id)}`; },
   modulo: () => {
@@ -216,7 +243,7 @@ const DOPO = {
   storico: () => seguiMovimenti(null),
   scheda: p => seguiMovimenti(p.id),
   modulo: () => { const f = $('#modulo'); f.addEventListener('submit', e => { e.preventDefault(); salvaModulo(); }); f.addEventListener('input', controllaCodice); controllaCodice(); if (!bozza.nome) $('#mNome').focus(); },
-  scansione: () => { az = null; scan.fase = 'cerca'; scan.ultimo = null; mostraVassoio(); accendiCamera(); }
+  scansione: () => { az = null; scan.fase = 'cerca'; scan.ignora = scan.letto = ''; mostraVassoio(); accendiCamera(); }
 };
 // Richiamata a ogni novità sui dati, anche in arrivo da un altro dispositivo.
 function aggiorna() {
@@ -228,6 +255,7 @@ function aggiorna() {
     if (!x || x.eliminato) { if (!finestra.open) indietro(); }
     else { $('#datiScheda').innerHTML = datiScheda(x); $('#noteScheda').innerHTML = noteScheda(x); }
   }
+  if (p?.v === 'giro') $('#datiGiro').innerHTML = datiGiro();
   if (mov.caricato) mostraMovimenti(p?.v === 'scheda' ? p.id : null);
   if (scanAttiva() && scan.fase === 'trovato') mostraVassoio();
   if (az) aggiornaAzione();
@@ -265,7 +293,7 @@ function salvaModulo() {
   if (bozza.id) { dati.modifica(bozza.id, { nome, codice, prezzo }); avviso('Modifiche salvate'); indietro(); }
   else {
     const id = bozza.nuovoId;
-    dati.aggiungi({ id, nome, codice, prezzo, quantita: +(qt || 0) }, bozza.idMov);
+    dati.aggiungi({ id, nome, codice, prezzo, quantita: +(qt || 0) }, bozza.idMov, { giro: giroAttivo() });
     avviso(`${nome} aggiunto`, 'conteggio');
     pila.pop(); bozza = null;
     if (pila.at(-1)?.v !== 'scansione') pila = [{ v: 'scheda', id }];
@@ -278,7 +306,7 @@ function salvaModulo() {
 /* ================= carico, scarico, conteggio ================= */
 function apriAzione(tipo, id) {
   const p = perId.get(id);
-  az = { tipo, id, mid: dati.nuovoId(), testo: tipo === 'conteggio' ? '' : '1', intatto: true, prezzo: centesimiInTesto(p.prezzo) };
+  az = { tipo, id, mid: dati.nuovoId(), testo: tipo === 'conteggio' ? '' : '1', intatto: true, prezzo: centesimiInTesto(p.prezzo), motivo: tipo === 'scarico' ? 'venduto' : null };
   if (scanAttiva()) { scan.fase = 'azione'; mostraVassoio(); }
   else apri(htmlAzione(), 'azione');
   collegaAzione();
@@ -289,6 +317,7 @@ function htmlAzione() {
   <div class="campoQ"><button data-a="meno" aria-label="Uno in meno">−</button><label><span>${d.campo}</span><input id="aQ" inputmode="none" maxlength="6" autocomplete="off" aria-label="${d.campo}"></label><button data-a="piu" aria-label="Uno in più">+</button></div>
   <div class="esitoQ" id="aEsito" aria-live="polite"></div>
   ${az.tipo === 'carico' ? `<label class="prezzoQ"><span>Prezzo d'acquisto, l'uno</span><span class="conUnita"><input id="aPrezzo" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${esc(az.prezzo)}"><span>€</span></span></label><p class="errore" id="aErrore" role="alert"></p>` : ''}
+  ${az.tipo === 'scarico' ? `<div class="motivi" role="radiogroup" aria-label="Motivo dello scarico">${Object.entries(MOTIVI).map(([k, t]) => `<button role="radio" aria-checked="${k === az.motivo}" data-a="motivo" data-k="${k}">${t}</button>`).join('')}</div>` : ''}
   <div class="tasti">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-a="tasto" data-n="${n}">${n}</button>`).join('')}<button data-a="azzera" class="testo">Azzera</button><button data-a="tasto" data-n="0">0</button><button data-a="cancella" aria-label="Cancella l'ultima cifra">${ico('cancella')}</button></div>
   <button class="primario conferma" data-a="registra" id="aOk"></button></div>`;
 }
@@ -333,14 +362,26 @@ async function registra() {
   a.occupato = true;                 // da qui in poi un secondo tocco non fa nulla
   if (a.tipo === 'conteggio') {
     aggiornaAzione();
-    try { await dati.conta(a.mid, p, n); }
+    try { await dati.conta(a.mid, p, n, giroAttivo()); }
     catch { a.occupato = false; a.cambiata = true; a.mid = dati.nuovoId(); if (az === a) aggiornaAzione(); return; }
     if (az !== a) return;
-  } else dati.registra(a.mid, p, a.tipo, n, prezzo);
+  } else dati.registra(a.mid, p, a.tipo, n, { prezzo, motivo: a.motivo });
   const dopo = a.tipo === 'conteggio' ? n : p.quantita + (a.tipo === 'carico' ? n : -n);
-  avviso(`${TIPI[a.tipo].nome} registrato: ${p.nome}, ${pezzi(dopo)}`, a.tipo);
+  ultimo = { id: a.mid, p, tipo: a.tipo, variazione: dopo - p.quantita, prezzo };
+  avviso(`${TIPI[a.tipo].nome} registrato: ${p.nome}, ${pezzi(dopo)}`, a.tipo, ['annullaUltimo', 'Annulla'], 8000);
   scudoFino = Date.now() + 350; az = null;
-  if (scanAttiva()) { scan.fase = 'cerca'; scan.ultimo = null; scan.dal = Date.now(); mostraVassoio(); } else chiudi();
+  if (scanAttiva()) { scan.fase = 'cerca'; scan.ignora = scan.letto; scan.visto = Date.now(); scan.dal = Date.now(); mostraVassoio(); } else chiudi();
+}
+
+// Il pulsante Annulla nell'avviso: registra il movimento contrario, lo storico resta intatto.
+function annullaUltimo() {
+  const u = ultimo, x = u && perId.get(u.p.id); ultimo = null;
+  if (!x || x.eliminato) return;
+  const torna = x.quantita - u.variazione;
+  if (torna < 0) { messaggio('Non posso annullare', `Nel frattempo sono usciti altri pezzi e la quantità andrebbe sotto zero. Fai un conteggio di "${x.nome}".`); return; }
+  const ripristina = u.tipo === 'conteggio' ? { giro: u.p.giro ?? null } : u.tipo === 'carico' && u.prezzo != null && x.prezzo === u.prezzo ? { prezzo: u.p.prezzo } : {};
+  dati.annulla({ ...u, ripristina });
+  avviso(`${TIPI[u.tipo].nome} annullato: ${x.nome}, ${pezzi(torna)}`, 'annulla');
 }
 
 /* ================= scansione ================= */
@@ -380,7 +421,10 @@ async function cicloLettura(giro, v) {
       let letto = '';
       try { letto = (await ZXingWASM.readBarcodes(c.getImageData(0, 0, tela.width, tela.height), { formats: ['EAN13', 'EAN8', 'UPCA'], tryHarder: true, maxNumberOfSymbols: 1 }))[0]?.text || ''; } catch { /* riprova */ }
       if (giro !== scan.giro) return;
-      if (letto && letto === prima && scan.fase === 'cerca') { prima = ''; trovato(letto.length === 13 && letto[0] === '0' ? letto.slice(1) : letto); }
+      // Il prodotto appena registrato si riapre solo dopo averlo tolto dall'inquadratura.
+      if (letto && letto === scan.ignora) { scan.visto = Date.now(); letto = ''; }
+      else if (scan.ignora && Date.now() - scan.visto > 800) scan.ignora = '';
+      if (letto && letto === prima && scan.fase === 'cerca') { prima = ''; scan.letto = letto; trovato(letto.length === 13 && letto[0] === '0' ? letto.slice(1) : letto); }
       else prima = letto || prima;
       if (scan.fase === 'cerca' && !scan.aiuto && Date.now() - scan.dal > 9000) { scan.aiuto = true; mostraVassoio(); }
     }
@@ -391,7 +435,7 @@ function trovato(codice) {
   scan.aiuto = false; navigator.vibrate?.(40);
   if (pila.at(-1).perModulo) { bozza.codice = codice; indietro2(); return; }
   const p = perCodice(codice);
-  if (p) { scan.fase = 'trovato'; scan.id = p.id; mostraVassoio(); }
+  if (p) { scan.id = p.id; if (pila.at(-1).giro) apriAzione('conteggio', p.id); else { scan.fase = 'trovato'; mostraVassoio(); } }
   else { avviso('Codice nuovo: completa la scheda', 'scansiona'); apriModulo({ codice }); }
 }
 function indietro2() { pila.pop(); mostra(); }     // torna al modulo senza perdere la bozza
@@ -433,11 +477,11 @@ async function creaExcel() {
   const totale = attivi.reduce((s, p) => s + valore(p), 0);
   const inventario = [['Nome', 'Codice a barre', 'Quantità', "Prezzo d'acquisto (€)", 'Valore (€)'].map(T), ...righe,
     [T('Totale'), T(''), T(''), T(''), { ...E(totale), fontWeight: 'bold', backgroundColor: '#E4E8F7', ...(righe.length ? { formula: `SUM(E2:E${righe.length + 1})` } : {}) }]];
-  const storico = [['Data', 'Prodotto', 'Tipo', 'Variazione', 'Quantità risultante'].map(T),
-    ...movimenti.map(m => [{ value: new Date(m.ora - new Date(m.ora).getTimezoneOffset() * 6e4), type: Date, format: 'dd/mm/yyyy hh:mm' }, S(nomeMov(m)), S(TIPI[m.tipo].nome), { value: m.variazione, type: Number }, { value: m.dopo, type: Number }])];
+  const storico = [['Data', 'Prodotto', 'Tipo', 'Variazione', 'Quantità risultante', 'Motivo'].map(T),
+    ...movimenti.map(m => [{ value: new Date(m.ora - new Date(m.ora).getTimezoneOffset() * 6e4), type: Date, format: 'dd/mm/yyyy hh:mm' }, S(nomeMov(m)), S(nomeTipo(m)), { value: m.variazione, type: Number }, { value: m.dopo, type: Number }, MOTIVI[m.motivo] ? S(MOTIVI[m.motivo]) : null])];
   const blob = await writeXlsxFile([
     { sheet: 'Inventario', data: inventario, columns: [{ width: 36 }, { width: 18 }, { width: 11 }, { width: 22 }, { width: 14 }], stickyRowsCount: 1 },
-    { sheet: 'Movimenti', data: storico, columns: [{ width: 18 }, { width: 36 }, { width: 12 }, { width: 12 }, { width: 20 }], stickyRowsCount: 1 }
+    { sheet: 'Movimenti', data: storico, columns: [{ width: 18 }, { width: 36 }, { width: 22 }, { width: 12 }, { width: 20 }, { width: 18 }], stickyRowsCount: 1 }
   ]).toBlob();
   const d = new Date(), data = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return new File([blob], `inventario-${data}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -472,6 +516,14 @@ const AZIONI = {
   azione: d => apriAzione(d.tipo, d.id),
   annullaAzione: () => { az = null; if (scanAttiva()) { scan.fase = 'trovato'; mostraVassoio(); } else chiudi(); },
   contaInvece: () => { const id = az.id; apriAzione('conteggio', id); },
+  annullaUltimo, motivo: d => { az.motivo = d.k; document.querySelectorAll('.motivi button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === d.k)); },
+  giro: () => { chiudi(); if (cima()?.v === 'giro') return; pila = []; vai({ v: 'giro' }); }, scansionaGiro: () => vai({ v: 'scansione', giro: true }),
+  iniziaGiro: () => { dati.salvaGiro({ codice: dati.nuovoId(), inizio: Date.now(), fine: null }); scudoFino = Date.now() + 350; },
+  finisciGiro: async () => {
+    const fatti = attivi.filter(contato).length, resto = attivi.length - fatti;
+    if (!await chiedi('Termini il giro?', resto ? `${resto === 1 ? "Manca 1 prodotto: la sua quantità resta com'è." : `Mancano ${resto} prodotti: le loro quantità restano come sono.`}` : 'Hai contato tutti i prodotti.', 'Termina')) return;
+    dati.salvaGiro({ codice: giro.codice, inizio: giro.inizio, fine: Date.now(), contati: fatti, totale: attivi.length }); avviso('Giro di inventario terminato', 'conteggio');
+  },
   tasto: d => scrivi(t => (az.intatto ? '' : t) + d.n), cancella: () => scrivi(t => t.slice(0, -1)), azzera: () => scrivi(() => ''),
   meno: () => scrivi(t => String(Math.max(0, (+t || 0) - 1))), piu: () => scrivi(t => String((+t || 0) + 1)),
   registra, altri: () => { mov.quanti += 30; seguiMovimenti(cima().v === 'scheda' ? cima().id : null); },
@@ -480,7 +532,7 @@ const AZIONI = {
   esporta, scarica, condividi: async () => { try { await navigator.share({ files: [fileExcel] }); chiudi(); } catch (e) { if (e.name !== 'AbortError') scarica(); } },
   menu: () => {
     const [c, t, s] = descriviStato();
-    apri(`<div class="corpo"><h2 class="titoloStato ${c}">${t}</h2><p>${s}</p><button class="secondario" data-a="esporta">${ico('esporta')}Esporta in Excel</button>${dati.prova ? '' : '<button class="secondario" data-a="esci">Esci da questo dispositivo</button>'}<button class="primario" data-a="chiudi">Chiudi</button></div>`);
+    apri(`<div class="corpo"><h2 class="titoloStato ${c}">${t}</h2><p>${s}</p><button class="secondario" data-a="giro">${ico('giro')}Giro di inventario</button><button class="secondario" data-a="esporta">${ico('esporta')}Esporta in Excel</button>${dati.prova ? '' : '<button class="secondario" data-a="esci">Esci da questo dispositivo</button>'}<button class="primario" data-a="chiudi">Chiudi</button></div>`);
   },
   esci: async () => {
     if (stato.inAttesa) { messaggio('Aspetta la rete', "Ci sono modifiche non ancora inviate. Se esci ora andrebbero perse: riprova quando leggi Sincronizzato."); return; }
@@ -514,17 +566,19 @@ function avvia() {
     if (dati.prova && !r.prodotti.length && !esempiCreati) { esempiCreati = true; creaEsempi(); return; }
     // Al primo avvio aspetta i dati veri, per non mostrare un magazzino vuoto.
     pronto ||= r.prodotti.length > 0 || !r.daCache || !navigator.onLine || dati.prova;
-    tutti = r.prodotti; perId = new Map(tutti.map(p => [p.id, p]));
+    const eraAttivo = giroAttivo(); giro = r.prodotti.find(p => p.id === dati.GIRO) || null;
+    tutti = r.prodotti.filter(p => p.id !== dati.GIRO); perId = new Map(tutti.map(p => [p.id, p]));
     attivi = tutti.filter(p => !p.eliminato).sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base', numeric: true }));
     stato = { ...stato, inAttesa: r.inAttesa, daCache: r.daCache }; seguiCollegamento(); aggiorna();
+    if (eraAttivo !== giroAttivo() && cima()?.v === 'giro') mostra();
   });
 }
 function creaEsempi() {
   const G = 864e5, t0 = Date.now() - 6 * G, id = () => dati.nuovoId();
   const l = [['Quaderno A5 a righe', 20, 120, '2000000000107'], ['Penna a sfera blu', 150, 35, '2000000000114'], ['Nastro adesivo', 36, 80, '2000000000121'], ['Forbici 14 cm', 9, 290, '2000000000138'], ['Colla stick', 2, 110, '2000000000145'], ['Evidenziatore giallo', 24, 65, '2000000000152'], ['Busta A4 imbottita', 60, 45, ''], ['Risma carta A4', 8, 375, '2000000000176']]
-    .map(([nome, quantita, prezzo, codice], i) => { const p = { id: id(), nome, quantita, prezzo, codice }; dati.aggiungi(p, id(), t0 + i * 6e4); return p; });
+    .map(([nome, quantita, prezzo, codice], i) => { const p = { id: id(), nome, quantita, prezzo, codice }; dati.aggiungi(p, id(), { ora: t0 + i * 6e4 }); return p; });
   [[0, 'scarico', 5, 1.1], [0, 'scarico', 8, 2.2], [4, 'scarico', 2, 3], [0, 'carico', 10, 4], [7, 'carico', 10, 4.9], [0, 'scarico', 4, 5], [3, 'scarico', 1, 5.6], [1, 'scarico', 10, 5.8]]
-    .forEach(([i, t, n, g]) => dati.registra(id(), l[i], t, n, t === 'carico' ? l[i].prezzo : null, Math.round(t0 + g * G)));
+    .forEach(([i, t, n, g]) => dati.registra(id(), l[i], t, n, { prezzo: t === 'carico' ? l[i].prezzo : null, motivo: t === 'scarico' ? 'venduto' : null, ora: Math.round(t0 + g * G) }));
 }
 $('#accesso').addEventListener('submit', async e => {
   e.preventDefault();
