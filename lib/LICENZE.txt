@@ -1,0 +1,4 @@
+Librerie di terzi incluse senza modifiche al funzionamento:
+- Firebase JavaScript SDK 13.5.1, Google, licenza Apache-2.0, https://github.com/firebase/firebase-js-sdk
+- zxing-wasm 3.1.9, Ze-Zheng Wu, licenza MIT, https://github.com/Sec-ant/zxing-wasm (basata su zxing-cpp, Apache-2.0)
+- write-excel-file 4.1.24, licenza MIT, https://www.npmjs.com/package/write-excel-file

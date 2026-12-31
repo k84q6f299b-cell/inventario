@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Inventario</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1b34d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventario">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone/icona-180.png">
+<link rel="icon" type="image/png" href="icone/icona-192.png">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div id="avvio"><img src="icone/icona-180.png" width="92" height="92" alt=""><p>Apro l'inventario…</p></div>
+
+<form id="accesso" hidden novalidate>
+  <img src="icone/icona-180.png" width="92" height="92" alt="">
+  <h1>Inventario</h1>
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password">
+  <p class="errore" id="erroreAccesso" role="alert"></p>
+  <button class="primario giallo">Entra</button>
+</form>
+
+<div id="app" hidden>
+  <nav id="barra" aria-label="Sezioni">
+    <button data-a="prodotti" id="tabProdotti"></button>
+    <button data-a="scansiona" id="tabScansiona"></button>
+    <button data-a="storico" id="tabStorico"></button>
+  </nav>
+  <main id="elenco">
+    <header class="testa">
+      <div class="riga"><button class="stato" data-a="menu"></button>
+        <span class="riga"><button class="tondo" data-a="esporta" aria-label="Esporta in Excel" id="btnEsporta"></button><button class="tondo" data-a="menu" aria-label="Menu" id="btnMenu"></button></span></div>
+      <p id="etichettaTotale">Valore del magazzino</p>
+      <p id="totale" class="cifra">0,00 €</p>
+      <p id="riassunto"></p>
+    </header>
+    <div class="foglio">
+      <div class="cerca"><label id="campoCerca"><input id="cerca" type="search" placeholder="Cerca nome o codice" aria-label="Cerca nome o codice" autocomplete="off" autocorrect="off" enterkeyhint="search"></label>
+        <button class="piu" data-a="nuovo" aria-label="Aggiungi prodotto" id="btnNuovo"></button></div>
+      <div id="lista"></div>
+    </div>
+  </main>
+  <section id="pannello" hidden></section>
+</div>
+
+<dialog id="finestra"></dialog>
+<div id="avviso" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
