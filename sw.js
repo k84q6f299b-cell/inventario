@@ -1,6 +1,6 @@
 // Tiene una copia dell'app sul dispositivo, così si apre anche senza rete.
 // A ogni modifica dei file va aumentato il numero di versione.
-const VERSIONE = 'inventario-1';
+const VERSIONE = 'inventario-2';
 const FILE = ['./', 'index.html', 'stile.css', 'app.js', 'dati.js', 'config.js', 'manifest.webmanifest',
   'icone/icona-180.png', 'icone/icona-192.png', 'lib/firebase-app.js', 'lib/firebase-auth.js',
   'lib/firebase-firestore.js', 'lib/zxing.js', 'lib/zxing_reader.wasm', 'lib/excel.js'];
