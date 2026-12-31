@@ -96,14 +96,14 @@ small{font-size:14px;color:var(--tenue);font-weight:450}
 #barra button{height:60px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:14px;font-weight:650;color:var(--tenue)}
 #barra .attivo{color:var(--blu)}
 #tabScansiona{background:var(--giallo);color:var(--inchiostro)!important;border-radius:21px;font-size:15px!important;box-shadow:0 6px 16px -4px #d9a90099}
-[data-pagina=scheda] #barra,[data-pagina=modulo] #barra,[data-pagina=scansione] #barra{display:none}
+[data-pagina=scheda] #barra,[data-pagina=giro] #barra,[data-pagina=modulo] #barra,[data-pagina=scansione] #barra{display:none}
 
 /* storico */
 #movimenti{display:grid;gap:8px}
 #movimenti h3{font-size:16px;margin:14px 4px 4px}#movimenti h3:first-child{margin-top:4px}#movimenti h3::first-letter{text-transform:uppercase}
 .mov{min-height:68px;padding:10px 16px 10px 10px;border-radius:18px}
 .segno{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
-.segno.carico{background:var(--blu);color:#fff}.segno.scarico{color:var(--arancio);box-shadow:inset 0 0 0 2.5px var(--arancio)}.segno.conteggio{background:var(--grigio)}
+.segno.carico{background:var(--blu);color:#fff}.segno.scarico{color:var(--arancio);box-shadow:inset 0 0 0 2.5px var(--arancio)}.segno.conteggio{background:var(--grigio)}.segno.annullo{box-shadow:inset 0 0 0 2px #8a93b3;color:var(--tenue)}
 .esito{text-align:right;flex:none}.esito b{display:block;font:800 22px/1.1 var(--tondi);font-variant-numeric:tabular-nums}
 .altri{margin-top:8px}
 
@@ -162,6 +162,19 @@ dialog::backdrop{background:#0b143799;animation:vela .2s}
 .conferma{width:calc(100% - 32px);margin:0 16px;min-height:62px;font-size:20px}
 .scarico .conferma{background:var(--arancio);box-shadow:none}.conteggio .conferma{background:var(--inchiostro);box-shadow:none}
 
+.motivi{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 16px 0}
+.motivi button{min-height:48px;border-radius:14px;background:#fff;font-size:15px;line-height:1.15;font-weight:600;padding:4px;box-shadow:inset 0 0 0 1.5px #b9c0d8}
+.motivi [aria-checked=true]{background:#ffe9dd;color:var(--arancioScuro);box-shadow:inset 0 0 0 3px var(--arancio);font-weight:750}
+
+/* giro di inventario */
+.bannerGiro{width:100%;display:flex;align-items:center;gap:14px;text-align:left;background:var(--giallo);border-radius:20px;padding:13px 16px;margin-bottom:12px}
+.bannerGiro>.ico{width:30px;height:30px}.bannerGiro span{flex:1}.bannerGiro small{color:var(--inchiostro);display:block}
+.avanzamento{display:block;height:10px;border-radius:5px;background:#0b143726;overflow:hidden;margin-top:7px}.avanzamento i{display:block;height:100%;border-radius:5px;background:var(--inchiostro);transition:width .4s}
+.statoGiro{background:#fff;border-radius:20px;padding:16px 18px 18px;margin-bottom:18px;font-size:18px}.statoGiro .cifra{font-size:44px;margin-right:4px}.statoGiro .avanzamento i{background:var(--blu)}
+.righe{display:grid;gap:10px;margin:10px 0 22px}.sigla.fatto{background:var(--inchiostro);color:#fff}.piano{padding:8px 4px}.fineGiro{margin-top:4px}
+.p-giro{display:flex;flex-direction:column}.p-giro .testa{flex:none}.p-giro .foglio{flex:1 0 auto;padding-bottom:16px}
+.azioni.una{grid-template-columns:1fr}.p-giro .aiuto{margin-top:0}
+
 /* scansione */
 .p-scansione{display:flex;flex-direction:column;overflow:hidden!important;background:#0b1437!important}
 .camera{flex:1 1 0;min-height:0;position:relative;overflow:hidden;color:#fff;background:#0b1437}
@@ -180,8 +193,8 @@ body:is([data-scan=errore],[data-scan=azione]) .mirino{display:none}
 .vassoio .azioni{position:static}
 
 /* avviso */
-#avviso{position:fixed;z-index:20;left:16px;right:16px;top:calc(var(--alto) + 10px);max-width:460px;margin:auto;background:var(--inchiostro);color:#fff;border-radius:20px;padding:14px 18px;font-weight:600;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px #0b143766;transform:translateY(-180%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.9,.3,1),visibility .3s}
-#avviso.su{transform:none;visibility:visible}#avviso span{flex:1}#avviso button{min-height:44px;color:var(--giallo);font-weight:750;padding:0 6px}
+#avviso{position:fixed;z-index:20;left:16px;right:16px;top:calc(var(--alto) + 64px);max-width:460px;margin:auto;background:var(--inchiostro);color:#fff;border-radius:20px;padding:10px 18px;min-height:64px;font-weight:600;display:flex;align-items:center;gap:12px;box-shadow:0 14px 36px #0b143766;transform:translateY(-240%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.9,.3,1),visibility .3s}
+#avviso.su{transform:none;visibility:visible}#avviso span{flex:1;line-height:1.25}#avviso small{display:block;color:#fff;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#avviso button{min-height:44px;color:var(--giallo);font-weight:750;padding:0 6px}
 
 @keyframes sale{from{transform:translateY(40px);opacity:.3}}
 @keyframes vela{from{opacity:0}}
