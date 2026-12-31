@@ -23,7 +23,7 @@
 |---|---|---|
 | Sortly | Azioni rapide dopo la scansione: aggiungi, togli, imposta. Annullamento possibile entro 7 giorni | Confronta previsto e contato, poi si corregge ogni differenza |
 | Zoho Inventory | Rettifica con motivo (dettaglio trovato solo nelle guide di altri prodotti Zoho) | Solo da app per telefono; l'approvazione crea la rettifica |
-| inFlow | Rettifiche con motivo, anche da telefono | Fogli di conteggio; se mostri la differenza prima di salvare: non trovato |
+| inFlow | Rettifiche con motivo, anche da telefono | Fogli di conteggio; se mostra la differenza prima di salvare: non trovato |
 | Stock and Inventory Simple | Documenti "in entrata" e "in uscita" | Documento separato che sostituisce la quantità |
 | BoxHero | "Stock In" e "Stock Out" sommano e sottraggono | "Adjust Stock": il numero inserito diventa la quantità |
 | Square | Movimenti con motivo (ricevuto, furto, reso...) | Revisione delle differenze e approvazione. Nel conteggio completo ciò che non è contato va a zero |
