@@ -1,16 +1,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function sonoIo() {
-      return request.auth != null && request.auth.uid == 'INCOLLA_QUI_IL_TUO_UID';
+    // Solo questi utenti possono entrare. Gli UID veri stanno nella console Firebase.
+    function autorizzato() {
+      return request.auth != null && request.auth.uid in [
+        'UID_PRIMA_PERSONA',
+        'UID_SECONDA_PERSONA'
+      ];
     }
     // Prodotti: si leggono, si aggiungono e si modificano. "Elimina" li nasconde, così lo storico resta.
     match /prodotti/{id} {
-      allow read, create, update: if sonoIo();
+      allow read, create, update: if autorizzato();
     }
     // Movimenti: si possono solo aggiungere, mai modificare o cancellare.
     match /movimenti/{id} {
-      allow read, create: if sonoIo();
+      allow read, create: if autorizzato();
     }
   }
 }
